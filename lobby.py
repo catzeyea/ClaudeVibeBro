@@ -95,14 +95,18 @@ def post(topic, **msg):
     vibe.http(topic, json.dumps(msg).encode())
 
 
-def listen(topic):
-    """Haelt eine Verbindung offen, statt staendig zu fragen (ntfy.sh begrenzt Anfragen)."""
+def listen(topic, ready):
+    """Haelt eine Verbindung offen, statt staendig zu fragen (ntfy.sh begrenzt Anfragen).
+    ready() laeuft erst, wenn die Verbindung steht. Sonst geht eine schnelle Antwort verloren."""
     end = time.monotonic() + OPEN
     with urllib.request.urlopen(f"{vibe.SERVER}/{topic}/json?since=all", timeout=90) as r:
         while time.monotonic() < end:  # ntfy schickt etwa alle 45 Sekunden ein Lebenszeichen
             line = r.readline(16384)
             if not line:
                 raise OSError("Verbindung beendet")
+            if ready:  # die erste Zeile meldet, dass ntfy jetzt zustellt
+                ready()
+                ready = None
             yield from messages([line])
 
 
@@ -125,9 +129,8 @@ def host(name, code, same):
     """Oeffnet den Raum. same(name, zahl) fragt den Besitzer. True, wenn jemand drin ist."""
     private, a = keypair()
     topic, waiting, seen = room_topic(a), {}, set()
-    post(LOBBY, t="open", a=a, n=name)
     try:
-        for msg in listen(topic):
+        for msg in listen(topic, lambda: post(LOBBY, t="open", a=a, n=name)):
             if has(msg, "knock", b=PUB, c=HASH, n=NAME) and msg["b"] not in seen and len(seen) < 20:
                 seen.add(msg["b"])
                 na = secrets.token_hex(32)
@@ -160,8 +163,7 @@ def join(a, name, same):
     """Klopft beim Raum a an. Gibt den Raum-Code zurueck oder None."""
     private, b = keypair()
     topic, me, nb, key = room_topic(a), digest(b), secrets.token_hex(32), None
-    post(topic, t="knock", b=b, c=digest("nb", a, b, nb), n=name)
-    for msg in listen(topic):
+    for msg in listen(topic, lambda: post(topic, t="knock", b=b, c=digest("nb", a, b, nb), n=name)):
         if msg.get("to") != me:
             continue
         if not key and has(msg, "na", v=HASH):

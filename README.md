@@ -2,7 +2,7 @@
 
 Ein kleiner Clawd spielt oben in deiner [Waybar](https://github.com/Alexays/Waybar) im Schnee.
 Arbeiten du und dein Bro gleichzeitig mit Claude Code oder habt die Claude Desktop App offen, treffen sich eure Clawds da oben:
-winken, Schneeballschlacht, Schneemann bauen. Was sie treiben, wird jedes Mal neu gewürfelt.
+winken, bockspringen, Schneemann bauen. Was sie treiben, wird jedes Mal neu gewürfelt.
 
 ![Zwei Clawds im Schnee](preview.gif)
 
@@ -29,16 +29,17 @@ Der Clawd landet rechts neben deinen Workspaces, ohne Workspaces ganz links.
 Vor jeder Änderung legt der Installer ein Backup an (`*.bak-vibebro`).
 Update: `git pull && ./install.py`. Entfernen: `./install.py --uninstall`.
 
-## Schneeball werfen
+## Schneeball und Schneemann
 
-Sag in Claude Code einfach „wirf meinen Bro ab“ (oder seinen Namen), oder tippe `/schneeball`.
-Dein Clawd wirft sofort, dein Bro sieht den Treffer in bis zu 30 Sekunden. Er muss dafür gerade da sein.
-Der Installer legt dafür einen kleinen Skill in `~/.claude/skills/schneeball` an.
+Sag in Claude Code einfach „wirf meinen Bro ab“ (oder seinen Namen) oder „bau einen Schneemann“.
+`/schneeball` und `/schneemann` gehen auch. Schneebälle fliegen nur auf Zuruf, nie von allein.
+Bei dir geht es sofort los, dein Bro sieht es in bis zu 30 Sekunden. Er muss dafür gerade da sein.
+Der Installer legt dafür zwei kleine Skills in `~/.claude/skills` an.
 
 ## Was gesendet wird
 
 Nur während du mit Claude Code arbeitest oder die Claude Desktop App offen ist, geht alle 5 Minuten eine Nachricht an [ntfy.sh](https://ntfy.sh):
-eine anonyme ID, die Uhrzeit und „an“ oder „aus“. Am Ende kommt einmal „aus“, und pro Schneeball einmal „Wurf“.
+eine anonyme ID, die Uhrzeit und „an“ oder „aus“. Am Ende kommt einmal „aus“, und pro Zuruf einmal „Wurf“ oder „Schneemann“.
 
 - **Keine Inhalte:** Vom Claude-Ordner wird nur angeschaut, wann zuletzt eine Session-Datei geändert wurde.
   Von der Desktop App nur, ob sie läuft.

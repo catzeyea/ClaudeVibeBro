@@ -163,19 +163,18 @@ def salto(c, img, t, d, r):
     blink(c, t, .5, 7.2)
 
 
-def headball(c, img, t, d, r):
-    """Wirft einen Schneeball hoch und bekommt ihn auf den Kopf."""
-    if .8 < t < 2.4:
-        p = (t - .8) / 1.6
-        c.body = CHEER if p < .3 else BODY
-        ball(img, c.x + 6, 1.5, 5 - 26 * p * (1 - p))
-    elif 2.4 <= t < 5:
-        c.snowcap = True
-        blink(c, t, 2.4, 3.3, 3.6)
-    elif 5 <= t < 5.8:
-        c.snowcap = t < 5.3
-        shake(c, img, t)
-    splash(img, c.x + 6, 5, t - 2.4, 6)
+def burrow(c, img, t, d, r):
+    """Taucht im Schnee unter und kommt woanders wieder raus."""
+    c.x += path(t, (1.6, 0), (3, d * r), (4.8, d * r), (6.2, 0))
+    c.up = path(t, (.8, 0), (1.4, -12), (3.2, -12), (3.5, 3), (3.8, 0), (4.3, 0), (4.8, -12), (6.4, -12), (6.7, 3), (7, 0))
+    if 1.4 < t < 3.2 or 4.8 < t < 6.4:       # wandernder Schneehuegel
+        for x in range(-3, 4):
+            for y in range(2 - (abs(x) > 1)):
+                dot(img, c.x + 6 + x, GROUND - 2 - y + math.sin(t * 20) * .5)
+    c.snowcap = 3.2 <= t < 4.3 or 6.4 <= t < 7.2
+    for start in (1.2, 3.2, 4.6, 6.4):
+        splash(img, c.x + 6, 11, t - start, 8)
+    blink(c, t, .4, 3.9)
 
 
 def cartwheel(c, img, t, d, r):
@@ -227,7 +226,7 @@ def catch(c, img, t, d, r):
     splash(img, fx, 2, t - 4.45, 6)
 
 
-ACTS = [stroll, snowball_jump, salto, headball, cartwheel, nap, dance, catch]
+ACTS = [stroll, snowball_jump, salto, burrow, cartwheel, nap, dance, catch]
 
 
 # --- Szenen: zeichnen in img und bewegen me und bro ---
@@ -251,32 +250,35 @@ def lob(img, a, b, t, r=1.5, height=20):
         ball(img, a.x + 6 + (b.x - a.x) * p, r, 6 - height * p * (1 - p))
 
 
-def fight(swap):
-    def scene(img, t, me, bro):
-        a, b = (bro, me) if swap else (me, bro)
-        if .5 < t < 1:
-            a.body = CHEER
-        lob(img, a, b, t - .9)
-        if 1.3 < t < 2:                                  # ausgewichen
-            b.up = 5 * math.sin((t - 1.3) / .7 * math.pi)
-        if 2.4 < t < 2.9:
-            b.body = CHEER
-        lob(img, b, a, t - 2.8)
-        splash(img, a.x + 6, 6, t - 3.7)
-        if 3.7 <= t < 4.4:
-            a.snowcap, a.body = True, BLINK
-            b.body, b.up = CHEER, hop(t - 3.7, 3, .35)
-        if 4.4 <= t < 4.9:
-            a.body = b.body = CHEER
-        lob(img, a, b, t - 4.8, height=26)
-        lob(img, b, a, t - 4.8, height=14)
-        for c in (a, b):                                 # beide getroffen
-            splash(img, c.x + 6, 6, t - 5.7)
-            if 5.7 <= t < 6.6:
-                c.snowcap, c.body = True, BLINK
-            elif 6.6 <= t < 7.2:
-                shake(c, img, t)
-    return scene
+def leapfrog(img, t, me, bro):
+    """Bockspringen: erst springt einer, dann der andere."""
+    walk(me, t, (.2, 0), (1.2, 12), (1.4, 12), (2.3, 38), (3.6, 38), (3.7, 38), (4.9, 38), (7.2, 0))
+    walk(bro, t, (.4, 0), (1.4, -13), (3.6, -13), (4.5, -40), (5.2, -40), (7.4, 0))
+    if 1.4 < t < 2.3:
+        me.up, me.legs = 32 * (p := (t - 1.4) / .9) * (1 - p), 0
+        bro.up, bro.body = -3, BLINK
+    if 2.5 < t < 3.3:
+        me.body = CHEER
+    if 3.6 < t < 4.5:
+        bro.up, bro.legs = 9 * (p := (t - 3.6) / .9) * (1 - p), 0
+        bro.rot = -360 * p
+    if 4.6 < t < 5.2:
+        bro.body = CHEER
+
+
+def chase(img, t, me, bro):
+    """Fangen: links raus, und jeder kommt von seiner Seite zurueck."""
+    if t < 3.4:
+        walk(me, t, (.9, 0), (2.2, -36))
+        walk(bro, t, (.4, 0), (3.2, -80))
+    else:
+        walk(me, t, (3.6, -36), (5, 0))
+        walk(bro, t, (4.2, 36), (6, 0))
+    if .5 < t < .9:
+        me.body, me.up = CHEER, hop(t - .5, 3, .4)
+    if 6.2 < t < 7.2:
+        bro.body, bro.up = CHEER, hop(t - 6.2, 2)
+    blink(me, t, 6.4, 6.7)
 
 
 def snowman(img, t, me, bro):
@@ -350,12 +352,12 @@ def knockdown(mine):
 
 
 SCENES = {f"solo{i or ''}": alone(act, 1 if i % 2 else -1) for i, act in enumerate(ACTS)}
-DUOS = [fight(False), fight(True), snowman, high_five]
+DUOS = [leapfrog, chase, snowman, high_five]
 _rnd = random.Random(3)
 for _i, _act in enumerate(ACTS):     # jeder kommt bei beiden dran, aber nie gleichzeitig dasselbe
     DUOS.append(both(_act, _rnd.choice((1, -1)), ACTS[(_i + 3) % len(ACTS)], _rnd.choice((1, -1)), _rnd.choice((0, .3, .6))))
 SCENES |= {f"duo{i or ''}": scene for i, scene in enumerate(DUOS)}
-SCENES |= {"arrive": arrive, "leave": leave, "throw": knockdown(True), "hit": knockdown(False)}
+SCENES |= {"arrive": arrive, "leave": leave, "throw": knockdown(True), "hit": knockdown(False), "snowman": snowman}
 
 
 def frame(name, t):

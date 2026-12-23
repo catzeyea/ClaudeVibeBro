@@ -25,19 +25,32 @@ MODULE = f'''"custom/vibebro": {{
     "restart-interval": 30
   }},
   '''
-SKILL = Path.home() / ".claude/skills/schneeball"
-THROW = f"python3 {shlex.quote(str(DEST / 'vibe.py'))} throw"
-SKILL_TEXT = f"""---
-name: schneeball
-description: Wirft in der Waybar einen Schneeball auf den Vibe Bro (ClaudeVibeBro). Nutzen, wenn der Nutzer jemanden abwerfen will, z.B. "wirf meinen Bro ab", "wirf den Max ab" oder "Schneeball!".
-allowed-tools: Bash({THROW})
+SKILLS = Path.home() / ".claude/skills"
+# Skill-Name: (Befehl fuer vibe.py, Beschreibung)
+COMMANDS = {
+    "schneeball": ("throw", 'Wirft in der Waybar einen Schneeball auf den Vibe Bro (ClaudeVibeBro). Nutzen, wenn der Nutzer '
+                   'jemanden abwerfen will, z.B. "wirf meinen Bro ab", "wirf den Max ab" oder "Schneeball!".'),
+    "schneemann": ("snowman", 'Baut in der Waybar mit dem Vibe Bro einen Schneemann (ClaudeVibeBro). Nutzen, wenn der Nutzer '
+                   'einen Schneemann will, z.B. "bau einen Schneemann" oder "Schneemann!".'),
+}
+
+
+def skill_text(name):
+    word, description = COMMANDS[name]
+    command = f"python3 {shlex.quote(str(DEST / 'vibe.py'))} {word}"
+    return f"""---
+name: {name}
+description: {description}
+allowed-tools: Bash({command})
 ---
 Fuehre genau diesen Befehl einmal aus und gib die Ausgabe in einem kurzen Satz weiter:
 
 ```sh
-{THROW}
+{command}
 ```
 """
+
+
 LEFT = re.compile(r'(?m)^([^/\n]*?)("modules-left"\s*:\s*\[)(\s*\])?')
 LISTS = re.compile(r'(?m)^([^/\n]*?)("modules-(?:left|center|right)"\s*:\s*\[)([^\]]*)')
 # z.B. "hyprland/workspaces" oder "sway/workspaces", aber nicht auskommentiert
@@ -111,7 +124,8 @@ def main():
         if style.exists():
             save(style, style.read_text().replace(IMPORT, ""))
         shutil.rmtree(DEST, ignore_errors=True)
-        shutil.rmtree(SKILL, ignore_errors=True)
+        for name in COMMANDS:
+            shutil.rmtree(SKILLS / name, ignore_errors=True)
         ROOM.unlink(missing_ok=True)
         print("ClaudeVibeBro ist entfernt.")
     else:
@@ -122,8 +136,9 @@ def main():
         for f in SRC.iterdir():
             if f.is_file():
                 shutil.copy(f, DEST / f.name)
-        SKILL.mkdir(parents=True, exist_ok=True)
-        (SKILL / "SKILL.md").write_text(SKILL_TEXT)
+        for name in COMMANDS:
+            (SKILLS / name).mkdir(parents=True, exist_ok=True)
+            (SKILLS / name / "SKILL.md").write_text(skill_text(name))
         for p in configs:
             save(p, patch(p.read_text()))
             if '"custom/vibebro"' not in p.read_text():

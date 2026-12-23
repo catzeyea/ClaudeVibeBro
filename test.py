@@ -10,8 +10,8 @@ import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from install import lobby, patch, unpatch
-from vibe import EXPIRE, LENGTH, Stage, app_open, bro_there, last_throw, pack, unpack
+from install import COMMANDS, lobby, patch, unpatch
+from vibe import CALLS, EXPIRE, LENGTH, Stage, app_open, bro_there, last_call, pack, unpack
 
 A, B, NOW = "a" * 32, "b" * 32, 1_790_000_000
 ME, BRO = "1" * 16, "2" * 16
@@ -27,9 +27,10 @@ assert not bro_there(A, BRO, wire(good), NOW)                    # man selbst za
 assert not bro_there(A, ME, wire(good, pack(A, BRO, NOW + 1, False)), NOW + 1)
 assert not bro_there(A, ME, ["kaputt", "[]", "1", '{"message": 5}', b"\xff"], NOW)
 assert bro_there(A, ME, wire(pack(A, BRO, NOW, 2)), NOW)         # wer wirft, ist da
-assert last_throw(A, ME, wire(pack(A, BRO, NOW, 2), pack(A, BRO, NOW + 1, 1)), NOW + 1) == NOW
-assert last_throw(A, BRO, wire(pack(A, BRO, NOW, 2)), NOW) == 0  # eigener Wurf trifft mich nicht
-assert last_throw(B, ME, wire(pack(A, BRO, NOW, 2)), NOW) == 0
+assert last_call(A, ME, wire(pack(A, BRO, NOW, 2), pack(A, BRO, NOW + 1, 1)), NOW + 1) == (NOW, 2)
+assert last_call(A, ME, wire(pack(A, BRO, NOW, 2), pack(A, BRO, NOW + 1, 3)), NOW + 1) == (NOW + 1, 3)
+assert last_call(A, BRO, wire(pack(A, BRO, NOW, 2)), NOW) == (0, 0)  # eigene Befehle zaehlen nicht
+assert last_call(B, ME, wire(pack(A, BRO, NOW, 3)), NOW) == (0, 0)
 
 for cfg in ('{\n  "modules-left": [\n    "a"\n  ]\n}', '{"modules-left": []}',
             '[{\n  "modules-left": ["a"]\n}, {\n  "modules-left": ["b"]\n}]'):
@@ -62,8 +63,11 @@ assert all(a != b for a, b in zip(played, played[1:]))           # nie zweimal h
 assert len(set(played)) > 15                                     # und wirklich gemischt
 files = Path(__file__).resolve().parent / "files"
 css = (files / "style.css").read_text()
-for name in {*stage.solos, *stage.duos, "arrive", "leave", "throw", "hit"}:
+for name in {*stage.solos, *stage.duos, "arrive", "leave", "throw", "hit", "snowman"}:
     assert f"#custom-vibebro.{name} {{" in css and (files / f"{name}.png").exists()
+
+assert not {*played} & {'throw', 'hit', 'snowman'}               # die gibt es nur auf Zuruf
+assert {word for word, _ in COMMANDS.values()} == {*CALLS}
 
 # Lobby: Besitzer und Gast reden ueber ein nachgebautes ntfy im Speicher
 def meet(owner=lambda g, n: True, guest=lambda n: True, tamper=lambda who, m: m):
@@ -73,7 +77,8 @@ def meet(owner=lambda g, n: True, guest=lambda n: True, tamper=lambda who, m: m)
         m = tamper(threading.current_thread().name, m)
         log.setdefault(topic, []).append(json.dumps({"message": json.dumps(m)}))
 
-    def listen(topic):
+    def listen(topic, ready):
+        ready()
         i, end = 0, time.monotonic() + 1
         while time.monotonic() < end:
             new = log.get(topic, [])[i:]

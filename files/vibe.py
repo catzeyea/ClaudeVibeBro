@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Waybar-Modul: zeigt zwei Clawds, wenn du und dein Bro gleichzeitig vibet.
-Mit "vibe.py throw" wirft dein Clawd einen Schneeball auf den anderen.
+"vibe.py throw" wirft einen Schneeball auf den anderen, "vibe.py snowman" baut einen Schneemann.
 
-Gesendet wird nur eine anonyme ID, ein Zeitstempel und "an/aus/Wurf", signiert mit
+Gesendet wird nur eine anonyme ID, ein Zeitstempel und "an/aus/Wurf/Schneemann", signiert mit
 dem Raum-Code. Empfangenes wird nur geprueft, nie angezeigt oder ausgefuehrt.
 """
 import fcntl
@@ -28,9 +28,11 @@ HEARTBEAT = 300   # ntfy.sh erlaubt gratis nur eine begrenzte Zahl Nachrichten p
 EXPIRE = 420      # danach gilt der Bro als weg
 POLL = 30
 LENGTH = 8        # Sekunden pro Szene, wie in make-sprites.py
-STATE, TRIGGER = RUN / "claude-vibe-bro.json", RUN / "claude-vibe-bro.throw"
+STATE, TRIGGER = RUN / "claude-vibe-bro.json", RUN / "claude-vibe-bro.call"
+# Befehl: (Status im Netz, Szene beim Bro)
+CALLS = {"throw": (2, "hit"), "snowman": (3, "snowman")}
 CODE = re.compile(r"[A-Za-z0-9_-]{32}")
-MESSAGE = re.compile(r"([0-9a-f]{16}) (\d{10}) ([012]) ([0-9a-f]{64})")
+MESSAGE = re.compile(r"([0-9a-f]{16}) (\d{10}) ([0123]) ([0-9a-f]{64})")
 
 
 def derive(code, purpose):
@@ -44,7 +46,7 @@ def pack(code, me, now, on):
 
 def unpack(code, text, now):
     """(id, zeit, status) oder None, wenn gefaelscht, kaputt oder zu alt.
-    Status: 0 = aus, 1 = an, 2 = an und wirft gerade einen Schneeball."""
+    Status: 0 = aus, 1 = an, 2 und 3 = an und ein Befehl aus CALLS."""
     m = MESSAGE.fullmatch(text) if isinstance(text, str) else None
     if not m or not hmac.compare_digest(derive(code, "msg " + text.rsplit(" ", 1)[0]), m[4]):
         return None
@@ -69,8 +71,9 @@ def bro_there(code, me, lines, now):
     return any(status for _, status in latest.values())
 
 
-def last_throw(code, me, lines, now):
-    return max((when for _, when, status in from_bros(code, me, lines, now) if status == 2), default=0)
+def last_call(code, me, lines, now):
+    """(zeit, status) vom neuesten Befehl eines anderen."""
+    return max(((when, status) for _, when, status in from_bros(code, me, lines, now) if status > 1), default=(0, 0))
 
 
 def http(path, data=None):
@@ -108,13 +111,13 @@ class Vibe:
         self.code, self.me = code, me
         self.topic = "cvb-" + derive(code, "topic")[:40]
         self.on, self.sent = False, 0
-        self.seen, self.hit = None, False  # letzter Wurf vom Bro, gerade getroffen?
+        self.seen, self.called = None, None  # letzter Befehl vom Bro, Szene dazu
 
-    def throw(self):
-        http(self.topic, pack(self.code, self.me, time.time(), 2).encode())
+    def call(self, what):
+        http(self.topic, pack(self.code, self.me, time.time(), CALLS[what][0]).encode())
 
     def tick(self):
-        self.hit = False
+        self.called = None
         on, now = vibing(), time.time()
         if on != self.on or (on and now - self.sent >= HEARTBEAT):
             http(self.topic, pack(self.code, self.me, now, on).encode())
@@ -122,9 +125,10 @@ class Vibe:
         if not on:
             return "solo", "Clawd spielt allein"
         lines = http(f"{self.topic}/json?poll=1&since={EXPIRE}s").splitlines()
-        thrown = last_throw(self.code, self.me, lines, now)
-        self.hit = self.seen is not None and thrown > self.seen  # alte Wuerfe beim Start zaehlen nicht
-        self.seen = max(thrown, self.seen or 0)
+        when, status = last_call(self.code, self.me, lines, now)
+        if self.seen is not None and when > self.seen:  # alte Befehle beim Start zaehlen nicht
+            self.called = next(scene for n, scene in CALLS.values() if n == status)
+        self.seen = max(when, self.seen or 0)
         if bro_there(self.code, self.me, lines, now):
             return "duo", "Dein Vibe Bro ist auch da!"
         return "solo", "Du vibest, dein Bro gerade nicht"
@@ -140,7 +144,7 @@ class Stage:
     def play(self, scene, now):
         self.scene, self.until = scene, now + LENGTH
 
-    def interrupt(self, scene, now):  # Wuerfe warten nicht, bis die Szene zu Ende ist
+    def interrupt(self, scene, now):  # Befehle warten nicht, bis die Szene zu Ende ist
         self.duo = True
         self.play(scene, now)
 
@@ -162,20 +166,23 @@ def shown_class():
         return None
 
 
-def throw():
-    """Bittet das laufende Waybar-Modul um einen Wurf und wartet auf die Szene."""
+def call(what):
+    """Bittet das laufende Waybar-Modul um eine Szene und wartet, bis sie laeuft."""
     now = shown_class()
-    if now == "throw":
-        return "Langsam, dein Clawd wirft gerade noch."
-    if not now or not now.startswith(("duo", "arrive", "hit")):
-        return "Dein Bro ist gerade nicht da, kein Ziel in Sicht."
-    TRIGGER.touch()
+    if now == what:
+        return "Langsam, dein Clawd ist gerade noch dabei."
+    if not now or not now.startswith(("duo", "arrive", "hit", *CALLS)):
+        return "Dein Bro ist gerade nicht da, allein geht das nicht."
+    tmp = TRIGGER.with_suffix(".tmp-call")
+    tmp.write_text(what)
+    tmp.replace(TRIGGER)
     for _ in range(30):
         time.sleep(0.5)
-        if shown_class() == "throw":
-            return "Schneeball ist unterwegs! Dein Bro sieht ihn in bis zu 30 Sekunden."
+        if shown_class() == what:
+            done = {"throw": "Schneeball ist unterwegs!", "snowman": "Der Schneemann wird gebaut!"}[what]
+            return done + " Dein Bro sieht ihn in bis zu 30 Sekunden."
     TRIGGER.unlink(missing_ok=True)
-    return "Der Wurf hat nicht geklappt. Läuft Waybar, und bist du online?"
+    return "Das hat nicht geklappt. Läuft Waybar, und bist du online?"
 
 
 def main():
@@ -190,16 +197,18 @@ def main():
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 leader = True
-                TRIGGER.unlink(missing_ok=True)  # liegengebliebener Wurf
+                TRIGGER.unlink(missing_ok=True)  # liegengebliebener Befehl
             except OSError:
                 pass
         if leader and vibe and TRIGGER.exists():
-            TRIGGER.unlink(missing_ok=True)
             try:
-                vibe.throw()
-                stage.interrupt("throw", time.monotonic())
-            except OSError:
-                pass  # "vibe.py throw" meldet den Fehlschlag
+                what = TRIGGER.read_text()
+                TRIGGER.unlink(missing_ok=True)
+                if what in CALLS:
+                    vibe.call(what)
+                    stage.interrupt(what, time.monotonic())
+            except (OSError, ValueError):
+                pass  # den Fehlschlag meldet call()
         if leader and time.monotonic() >= due:
             wait = POLL
             try:
@@ -210,15 +219,16 @@ def main():
                     me = derive(code, "id " + Path("/etc/machine-id").read_text())[:16]
                     vibe = Vibe(code, me)
                 base = vibe.tick()
-                if vibe.hit:
-                    stage.interrupt("hit", time.monotonic())
+                if vibe.called:
+                    stage.interrupt(vibe.called, time.monotonic())
             except ValueError:
                 base = "solo", "Raum-Code ungültig, install.py nochmal starten"
             except OSError:  # auch alle Netzfehler
                 base, wait = ("solo", "Keine Verbindung zum Vibe-Raum"), 120
             due = time.monotonic() + wait
         stage.update(base[0] == "duo", time.monotonic())
-        tip = {"throw": "Volltreffer!", "hit": "Dein Bro hat dich abgeworfen!"}.get(stage.scene, base[1])
+        tip = {"throw": "Volltreffer!", "hit": "Dein Bro hat dich abgeworfen!",
+               "snowman": "Ihr baut einen Schneemann!"}.get(stage.scene, base[1])
         now = stage.scene, tip
         if leader and now != written:
             tmp = STATE.with_suffix(".tmp")
@@ -236,7 +246,7 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["throw"]:
-        print(throw())
+    if sys.argv[1:] and sys.argv[1] in CALLS:
+        print(call(sys.argv[1]))
     else:
         main()

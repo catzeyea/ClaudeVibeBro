@@ -130,3 +130,8 @@
   background-image: url("hit.png");
   animation: vibebro-hit 8.9583s steps(215) 1 forwards;
 }
+@keyframes vibebro-snowman { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.snowman {
+  background-image: url("snowman.png");
+  animation: vibebro-snowman 8.9583s steps(215) 1 forwards;
+}
