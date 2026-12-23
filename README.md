@@ -2,7 +2,7 @@
 
 Ein kleiner Clawd spielt oben in deiner [Waybar](https://github.com/Alexays/Waybar) im Schnee.
 Arbeiten du und dein Bro gleichzeitig mit Claude Code, treffen sich eure Clawds da oben:
-winken, Schneeballschlacht, Schneemann bauen.
+winken, Schneeballschlacht, Schneemann bauen!
 
 ![Zwei Clawds im Schnee](preview.gif)
 
