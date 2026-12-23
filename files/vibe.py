@@ -18,8 +18,11 @@ import time
 import urllib.request
 from pathlib import Path
 
+import discord
+
 SERVER = "https://ntfy.sh"
 ROOM = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "claude-vibe-bro/room"
+DISCORD = ROOM.parent / "discord"  # Application ID, nur wenn man das will
 RUN = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
 SESSIONS = Path.home() / ".claude/projects"
 APP_LOCK = ROOM.parent.parent / "Claude/SingletonLock"  # Link auf "rechner-pid", solange die App laeuft
@@ -185,10 +188,19 @@ def call(what):
     return "Das hat nicht geklappt. Läuft Waybar, und bist du online?"
 
 
+def load_discord():
+    try:
+        app_id = DISCORD.read_text().strip()
+    except OSError:
+        return None
+    return discord.Discord(app_id, str(RUN)) if discord.APP_ID.fullmatch(app_id) else None
+
+
 def main():
     lock = open(RUN / "claude-vibe-bro.lock", "w")
     vibe, leader, due, shown, written = None, False, 0, None, None
     base, stage = ("solo", "Clawd spielt allein"), Stage()
+    profile = load_discord()
     closed = select.poll()
     closed.register(sys.stdout, 0)  # meldet sich, sobald Waybar weg ist
     while not closed.poll(0):
@@ -235,6 +247,8 @@ def main():
             tmp.write_text(json.dumps({"text": " ", "class": now[0], "tooltip": now[1]}))
             tmp.replace(STATE)
             written = now
+        if leader and profile:
+            profile.update(bool(vibe and vibe.on), stage.scene)
         try:
             line = STATE.read_text()
         except OSError:
