@@ -1,0 +1,25 @@
+/* ClaudeVibeBro: 184 Frames a 150x32, erzeugt von make-sprites.py */
+@keyframes vibebro-solo {
+  from { background-position: 0 0; }
+  to   { background-position: 0 -5888px; }
+}
+/* eigener Name, damit die Szene beim Umschalten von vorne beginnt */
+@keyframes vibebro-duo {
+  from { background-position: 0 0; }
+  to   { background-position: 0 -5888px; }
+}
+#custom-vibebro {
+  min-width: 150px;
+  min-height: 24px;
+  margin: 0 4px;
+  padding: 0;
+  border-radius: 8px;
+  background-color: #1a1a1a;
+  background-image: url("solo.png");
+  background-repeat: no-repeat;
+  animation: vibebro-solo 23s steps(184) infinite;
+}
+#custom-vibebro.duo {
+  background-image: url("duo.png");
+  animation-name: vibebro-duo;
+}
