@@ -14,6 +14,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 from install import COMMANDS, lobby, patch, unpatch
 import discord  # erst nach install, das setzt den Pfad
+import invite
 from vibe import CALLS, EXPIRE, LENGTH, Stage, app_open, bro_there, last_call, pack, unpack
 
 A, B, NOW = "a" * 32, "b" * 32, 1_790_000_000
@@ -129,7 +130,10 @@ for bad in (0, 1, lobby.P - 1, lobby.P):
 
 # Discord: nachgebauter Socket, der alles mitschreibt
 with tempfile.TemporaryDirectory() as tmp:
-    dc, got = discord.Discord("1" * 18, tmp), []
+    invite.Host.run = lambda self: None                          # ohne Netz
+    host = invite.Host(A)
+    assert A not in host.secret and len(host.secret) <= 128
+    dc, got = discord.Discord("1" * 18, tmp, host), []
     dc.update(True, "solo3")                                     # Discord aus: kein Absturz
     assert dc.shown is None and dc.retry > 0
     dc.retry = 0
@@ -139,23 +143,34 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def fake_discord():
         con = server.accept()[0]
+        say = lambda op, m: con.sendall(struct.pack("<II", op, len(json.dumps(m))) + json.dumps(m).encode())
         while head := con.recv(8):
             op, size = struct.unpack("<II", head)
-            got.append((op, json.loads(con.recv(size))))
-            con.sendall(struct.pack("<II", 3, 2) + b"{}")        # erst ein Ping
-            assert con.recv(10) == struct.pack("<II", 4, 2) + b"{}"
-            con.sendall(struct.pack("<II", 1, 2) + b"{}")
+            msg = json.loads(con.recv(size))
+            if op == 4:
+                continue
+            got.append((op, msg))
+            say(3, {})                                           # erst ein Ping
+            if op == 0:
+                say(1, {"cmd": "DISPATCH", "evt": "READY", "data": {"user": {"username": "jonas"}}})
+            else:                                                # Klick kommt mitten vor der Antwort
+                if msg["cmd"] == "SUBSCRIBE":
+                    say(1, {"cmd": "DISPATCH", "evt": "ACTIVITY_JOIN", "data": {"secret": host.secret}})
+                say(1, {"cmd": msg["cmd"], "nonce": msg["nonce"]})
 
     t = threading.Thread(target=fake_discord)
     t.start()
+    dc.update(False, "solo")                                     # verbunden auch ohne Vibe, fuer Klicks
+    assert [op for op, _ in got] == [0, 1] and dc.clicks == [host.secret] and dc.user == "jonas"
     dc.update(True, "solo3")
     dc.update(True, "solo5")                                     # gleiche Stimmung, keine Nachricht
-    assert [op for op, _ in got] == [0, 1] and got[0][1]["client_id"] == "1" * 18
-    act = got[1][1]["args"]["activity"]
-    assert act["assets"]["large_image"].endswith("/solo.gif") and "Bro" not in json.dumps(act).replace("VibeBro", "")
+    assert len(got) == 3 and got[0][1]["client_id"] == "1" * 18
+    act = got[2][1]["args"]["activity"]
+    assert act["assets"]["large_image"].endswith("/solo.gif") and A not in json.dumps(act)
+    assert act["party"]["size"] == [1, discord.PARTY] and act["secrets"]["join"] == host.secret and "buttons" not in act
     dc.update(True, "throw")
     dc.update(True, "duo2")                                      # Wurf bleibt eine Weile stehen
-    assert dc.shown == "throw" and len(got) == 3
+    assert dc.shown == "throw" and len(got) == 4
     dc.hold = 0
     dc.update(True, "duo2")
     assert dc.shown == "duo"
@@ -164,6 +179,36 @@ with tempfile.TemporaryDirectory() as tmp:
     dc.close()
     t.join()
     server.close()
+# Beitreten: Einladung, Nachfrage, Code
+def knock(allow, secret=lambda s: s, my_code=B):
+    log, asked = [], []
+    host = invite.Host(A, lambda name: asked.append(name) or allow)
+
+    def post(topic, **m):
+        log.append(m)
+        if m["t"] == "ask":
+            host.handle(m)
+            host.handle(m)                                       # Wiederholung zaehlt nicht
+
+    def listen(topic, ready):
+        ready()
+        yield from log
+
+    invite.lobby.post, invite.lobby.listen, invite.tell = post, listen, lambda *a, **k: ""
+    guest = invite.Guest()
+    guest.click(secret(host.secret), my_code, "<b>ALNO</b>\x1b")
+    while guest.busy:
+        time.sleep(0.01)
+    assert A not in json.dumps(log)
+    return None if guest.done.empty() else guest.done.get(), asked
+
+
+assert knock(True) == (A, ["bALNOb"])                            # rein, Name ohne Sonderzeichen
+assert knock(False) == (None, ["bALNOb"])
+assert knock(True, my_code=A) == (A, [])                         # schon im selben Raum: keine Frage
+assert knock(True, lambda s: "x" * 32 + s[32:]) == (None, [])    # falscher Schluessel
+assert knock(True, lambda s: s + "; rm -rf") == (None, []) and knock(True, lambda s: None) == (None, [])
+
 for mood in discord.TEXTS:
     assert (Path(__file__).resolve().parent / f"discord/{mood}.gif").exists()
 

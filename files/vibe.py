@@ -114,6 +114,7 @@ class Vibe:
         self.code, self.me = code, me
         self.topic = "cvb-" + derive(code, "topic")[:40]
         self.on, self.sent = False, 0
+        self.fresh = 0  # bis dahin giltst du als da, weil Claude gerade erst aufgeht
         self.seen, self.called = None, None  # letzter Befehl vom Bro, Szene dazu
 
     def call(self, what):
@@ -121,7 +122,8 @@ class Vibe:
 
     def tick(self):
         self.called = None
-        on, now = vibing(), time.time()
+        now = time.time()
+        on = now < self.fresh or vibing()
         if on != self.on or (on and now - self.sent >= HEARTBEAT):
             http(self.topic, pack(self.code, self.me, now, on).encode())
             self.on, self.sent = on, now
@@ -188,19 +190,47 @@ def call(what):
     return "Das hat nicht geklappt. Läuft Waybar, und bist du online?"
 
 
-def load_discord():
+def load_discord(code):
     try:
         app_id = DISCORD.read_text().strip()
     except OSError:
         return None
-    return discord.Discord(app_id, str(RUN)) if discord.APP_ID.fullmatch(app_id) else None
+    return discord.Discord(app_id, str(RUN), invite.Host(code)) if discord.APP_ID.fullmatch(app_id) else None
+
+
+def save_room(code):
+    ROOM.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ROOM.with_name("room.neu")
+    tmp.unlink(missing_ok=True)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(code + "\n")
+    if ROOM.exists():
+        ROOM.replace(ROOM.with_name("room.alt"))  # falls man zurueck will
+    tmp.replace(ROOM)
+
+
+def enter(vibe, code, me):
+    """Nach einem Klick auf Beitreten: Raum wechseln, wenn noetig, und Claude oeffnen."""
+    if not vibing():
+        invite.start_claude()
+    if code != vibe.code:
+        if vibe.on:
+            try:
+                http(vibe.topic, pack(vibe.code, vibe.me, time.time(), 0).encode())  # im alten Raum abmelden
+            except OSError:
+                pass
+        save_room(code)
+        vibe = Vibe(code, me(code))
+    vibe.fresh = time.time() + ACTIVE
+    return vibe
 
 
 def main():
     lock = open(RUN / "claude-vibe-bro.lock", "w")
     vibe, leader, due, shown, written = None, False, 0, None, None
     base, stage = ("solo", "Clawd spielt allein"), Stage()
-    profile = load_discord()
+    profile, guest = None, invite.Guest()
+    me = lambda code: derive(code, "id " + Path("/etc/machine-id").read_text())[:16]
     closed = select.poll()
     closed.register(sys.stdout, 0)  # meldet sich, sobald Waybar weg ist
     while not closed.poll(0):
@@ -228,8 +258,8 @@ def main():
                     code = ROOM.read_text().strip()
                     if not CODE.fullmatch(code):
                         raise ValueError
-                    me = derive(code, "id " + Path("/etc/machine-id").read_text())[:16]
-                    vibe = Vibe(code, me)
+                    vibe = Vibe(code, me(code))
+                    profile = load_discord(code)
                 base = vibe.tick()
                 if vibe.called:
                     stage.interrupt(vibe.called, time.monotonic())
@@ -248,7 +278,16 @@ def main():
             tmp.replace(STATE)
             written = now
         if leader and profile:
-            profile.update(bool(vibe and vibe.on), stage.scene)
+            profile.update(vibe.on, stage.scene)
+            while profile.clicks:
+                guest.click(profile.clicks.pop(), vibe.code, profile.user)
+            if not guest.done.empty():
+                code = guest.done.get()
+                moved = code != vibe.code
+                vibe, due = enter(vibe, code, me), 0
+                if moved:
+                    profile.close()
+                    profile = load_discord(code)
         try:
             line = STATE.read_text()
         except OSError:
@@ -260,6 +299,8 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.modules["vibe"] = sys.modules["__main__"]  # damit invite und lobby dieses Modul benutzen
+    import invite
     if sys.argv[1:] and sys.argv[1] in CALLS:
         print(call(sys.argv[1]))
     else:

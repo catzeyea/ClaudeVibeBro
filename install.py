@@ -26,6 +26,7 @@ MODULE = f'''"custom/vibebro": {{
     "restart-interval": 30
   }},
   '''
+APPS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
 SKILLS = Path.home() / ".claude/skills"
 # Skill-Name: (Befehl fuer vibe.py, Beschreibung)
 COMMANDS = {
@@ -111,20 +112,49 @@ def ask_room():
     return code
 
 
+def register(app_id):
+    """Meldet das Programm fuer Links mit discord-<ID>:// an, sonst bleibt der Beitreten-Knopf grau.
+    Zu starten gibt es nichts, Waybar laeuft ja schon. Den Klick bekommt es direkt von Discord."""
+    unregister()
+    APPS.mkdir(parents=True, exist_ok=True)
+    entry = f"claude-vibe-bro-{app_id}.desktop"
+    (APPS / entry).write_text(f"""[Desktop Entry]
+Type=Application
+Name=ClaudeVibeBro
+Exec=true %u
+NoDisplay=true
+MimeType=x-scheme-handler/discord-{app_id};
+""")
+    try:
+        subprocess.run(["xdg-mime", "default", entry, f"x-scheme-handler/discord-{app_id}"], check=False)
+    except OSError:
+        print("xdg-mime fehlt (Paket xdg-utils), der Beitreten-Knopf geht vielleicht nicht.")
+
+
+def unregister():
+    for old in APPS.glob("claude-vibe-bro-*.desktop"):
+        old.unlink()
+
+
 def ask_discord():
     print("""Discord-Profil einrichten (einmalig):
   1. https://discord.com/developers/applications oeffnen und "New Application" druecken.
   2. Einen Namen vergeben. Er steht spaeter im Profil hinter "Spielt ...".
   3. Unter "General Information" die Application ID kopieren.
 Die ID ist nicht geheim. Dein Token oder Client Secret gehoert hier nicht rein.
-Deine Discord-Freunde sehen dann, wann du mit Claude arbeitest.""")
+Deine Discord-Freunde sehen dann, wann du mit Claude arbeitest, und einen Beitreten-Knopf.
+Dein Bro muss dieselbe ID eintragen, sonst geht der Knopf bei ihm nicht.""")
     app_id = input("Application ID (nur Enter = ausschalten): ").strip()
     if not app_id:
         DISCORD.unlink(missing_ok=True)
+        unregister()
         print("Discord-Anzeige ist aus.")
     elif APP_ID.fullmatch(app_id):
         DISCORD.parent.mkdir(parents=True, exist_ok=True)
         DISCORD.write_text(app_id + "\n")
+        register(app_id)
+        if not shutil.which("notify-send"):
+            print("notify-send fehlt (Paket libnotify). Ohne kannst du niemanden reinlassen.")
         print("Discord-Anzeige ist an. Discord muss als App laufen, im Browser geht es nicht.")
     else:
         sys.exit("Das ist keine Application ID, die hat 17 bis 20 Ziffern.")
@@ -157,6 +187,8 @@ def main():
             shutil.rmtree(SKILLS / name, ignore_errors=True)
         ROOM.unlink(missing_ok=True)
         DISCORD.unlink(missing_ok=True)
+        ROOM.with_name("room.alt").unlink(missing_ok=True)
+        unregister()
         print("ClaudeVibeBro ist entfernt.")
     else:
         if not configs or not style.exists():

@@ -42,7 +42,14 @@ Der Installer legt dafür zwei kleine Skills in `~/.claude/skills` an.
 
 `./install.py --discord` zeigt in deinem Discord-Profil, was dein Clawd gerade treibt, mit animiertem Bild.
 Dafür legst du einmal eine kostenlose Anwendung im Discord Developer Portal an, der Installer erklärt es.
-Discord muss als App laufen. Ausschalten: nochmal starten und nur Enter drücken.
+Discord muss als App laufen.
+
+**Beitreten-Knopf:** Klickt dein Bro in deinem Profil auf „Beitreten“, geht bei ihm Claude auf und er kommt in deinen Raum.
+Seid ihr schon im selben Raum, öffnet sich nur sein Claude. Sonst fragt dich erst eine Benachrichtigung:
+Klick drauf heißt ja, ignorieren heißt nein. Deine eigene Claude-Session ist davon nicht betroffen.
+Dein Bro braucht ClaudeVibeBro und muss dieselbe Application ID eintragen.
+
+Ausschalten: nochmal starten und nur Enter drücken.
 
 ## Was gesendet wird
 
@@ -59,7 +66,8 @@ eine anonyme ID, die Uhrzeit und „an“ oder „aus“. Am Ende kommt einmal �
   Auch der Name, den man beim Anklopfen angibt, ist nicht geheim. Ohne dein Ja kommt niemand rein.
 
 - **Discord nur auf Wunsch:** Dann sehen andere in deinem Profil, dass du mit Claude arbeitest, seit wann,
-  und ob dein Bro da ist, aber nicht wer er ist.
+  und ob dein Bro da ist, aber nicht wer er ist. Discord bekommt für den Beitreten-Knopf eine Einladung,
+  aber nie den Raum-Code. Wer anklopft, schickt dir seinen Discord-Namen über ntfy.sh, für ntfy.sh lesbar.
 
 ntfy.sh sieht aber deine IP-Adresse und wann du aktiv bist. Wer den Raum-Code hat, sieht das „wann“ auch.
 
@@ -70,6 +78,7 @@ ntfy.sh sieht aber deine IP-Adresse und wann du aktiv bist. Wer den Raum-Code ha
 - Der zweite Clawd kommt oder geht mit bis zu etwa 40 Sekunden Verzögerung.
 - Zu dritt in einem Raum geht auch, oben sind aber höchstens zwei Clawds zu sehen.
   Ein Schneeball trifft dann alle anderen im Raum.
+- Wechselst du per Beitreten den Raum, liegt der alte Code noch in `~/.config/claude-vibe-bro/room.alt`.
 - Beide PCs brauchen eine halbwegs richtige Uhrzeit.
 
 Test: `python3 test.py`. Bilder neu zeichnen: `python3 make-sprites.py` und `python3 make-gifs.py` (braucht Pillow).
