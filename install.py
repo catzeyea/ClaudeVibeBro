@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""ClaudeVibeBro einrichten:  ./install.py      entfernen:  ./install.py --uninstall"""
+"""ClaudeVibeBro einrichten:  ./install.py      entfernen:  ./install.py --uninstall
+Bro ohne Code reinlassen:  ./install.py --open"""
 import os
 import re
+import shlex
 import secrets
 import shutil
 import subprocess
@@ -10,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "files"))
 sys.dont_write_bytecode = True
+import lobby
 from vibe import CODE, ROOM
 
 SRC = Path(__file__).resolve().parent / "files"
@@ -22,18 +25,47 @@ MODULE = f'''"custom/vibebro": {{
     "restart-interval": 30
   }},
   '''
+SKILL = Path.home() / ".claude/skills/schneeball"
+THROW = f"python3 {shlex.quote(str(DEST / 'vibe.py'))} throw"
+SKILL_TEXT = f"""---
+name: schneeball
+description: Wirft in der Waybar einen Schneeball auf den Vibe Bro (ClaudeVibeBro). Nutzen, wenn der Nutzer jemanden abwerfen will, z.B. "wirf meinen Bro ab", "wirf den Max ab" oder "Schneeball!".
+allowed-tools: Bash({THROW})
+---
+Fuehre genau diesen Befehl einmal aus und gib die Ausgabe in einem kurzen Satz weiter:
+
+```sh
+{THROW}
+```
+"""
 LEFT = re.compile(r'(?m)^([^/\n]*?)("modules-left"\s*:\s*\[)(\s*\])?')
+LISTS = re.compile(r'(?m)^([^/\n]*?)("modules-(?:left|center|right)"\s*:\s*\[)([^\]]*)')
+# z.B. "hyprland/workspaces" oder "sway/workspaces", aber nicht auskommentiert
+SPACES = re.compile(r'(?m)^((?:(?!//).)*?)("[\w-]+/workspaces[^"\n]*")')
+
+
+def beside(m):
+    """Traegt den Clawd in dieser Liste direkt hinter den Workspaces ein."""
+    def add(s):
+        gap = "\n" + s[1] if m[3].startswith("\n") and not s[1].strip() else " "
+        return f'{s[0]},{gap}"custom/vibebro"'
+    items, found = SPACES.subn(add, m[3], count=1)
+    return m[1] + MODULE + m[2] + items if found else m[0]
 
 
 def patch(text):
+    """Rechts neben die Workspaces, ohne Workspaces ganz nach links."""
     if '"custom/vibebro"' in text:
         return text
+    new = LISTS.sub(beside, text)
+    if new != text:
+        return new
     return LEFT.sub(lambda m: m[1] + MODULE + m[2] + '"custom/vibebro"' + (m[3] or ", "), text)
 
 
 def unpatch(text):
     text = text.replace(MODULE, "")
-    return re.sub(r',\s*"custom/vibebro"(?=\s*\])|"custom/vibebro"(, ?)?', "", text)
+    return re.sub(r',\s*"custom/vibebro"(?!\s*:)|"custom/vibebro"(?!\s*:)(, ?)?', "", text)
 
 
 def save(path, new):
@@ -49,7 +81,11 @@ def ask_room():
     old = ROOM.read_text().strip() if ROOM.exists() else ""
     enter = "alten Code behalten" if old else "neuen Raum erstellen"
     while True:
-        code = input(f"Code von deinem Bro einfügen (oder nur Enter = {enter}): ").strip()
+        code = input(f"Code von deinem Bro einfügen, s = offene Räume suchen, nur Enter = {enter}: ").strip()
+        if code.lower() == "s":
+            code = lobby.find_room()
+            if not code:
+                continue
         code = code or old or secrets.token_urlsafe(24)
         if CODE.fullmatch(code):
             break
@@ -62,6 +98,11 @@ def ask_room():
 
 
 def main():
+    if "--open" in sys.argv:
+        code = ROOM.read_text().strip() if ROOM.exists() else ""
+        if not CODE.fullmatch(code):
+            sys.exit("Du hast noch keinen Raum. Erst ./install.py starten.")
+        return lobby.open_room(code)
     configs = [p for p in [WAYBAR / "config", *sorted(WAYBAR.glob("config*.jsonc"))] if p.is_file()]
     style = WAYBAR / "style.css"
     if "--uninstall" in sys.argv:
@@ -70,6 +111,7 @@ def main():
         if style.exists():
             save(style, style.read_text().replace(IMPORT, ""))
         shutil.rmtree(DEST, ignore_errors=True)
+        shutil.rmtree(SKILL, ignore_errors=True)
         ROOM.unlink(missing_ok=True)
         print("ClaudeVibeBro ist entfernt.")
     else:
@@ -77,8 +119,11 @@ def main():
             sys.exit(f"Ich brauche eine Waybar-Config und eine style.css in {WAYBAR}.")
         code = ask_room()
         DEST.mkdir(exist_ok=True)
-        for name in ("vibe.py", "style.css", "solo.png", "duo.png"):
-            shutil.copy(SRC / name, DEST / name)
+        for f in SRC.iterdir():
+            if f.is_file():
+                shutil.copy(f, DEST / f.name)
+        SKILL.mkdir(parents=True, exist_ok=True)
+        (SKILL / "SKILL.md").write_text(SKILL_TEXT)
         for p in configs:
             save(p, patch(p.read_text()))
             if '"custom/vibebro"' not in p.read_text():
@@ -86,7 +131,7 @@ def main():
                       f"Modul-Liste eintragen und das hier dazu:\n  {MODULE}")
         if IMPORT not in style.read_text():
             save(style, IMPORT + style.read_text())
-        print(f"\nFertig! Dein Raum-Code, nur privat an deinen Bro schicken:\n\n  {code}\n")
+        print(f"\nFertig! Dein Raum-Code, nur privat an deinen Bro schicken:\n\n  {code}\n\nOder ohne Code: ./install.py --open\n")
     subprocess.run(["pkill", "-USR2", "-u", str(os.getuid()), "-x", "waybar"])
 
 

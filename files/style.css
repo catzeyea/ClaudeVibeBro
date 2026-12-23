@@ -1,15 +1,7 @@
-/* ClaudeVibeBro: 184 Frames a 150x32, erzeugt von make-sprites.py */
-@keyframes vibebro-solo {
-  from { background-position: 0 0; }
-  to   { background-position: 0 -5888px; }
-}
-/* eigener Name, damit die Szene beim Umschalten von vorne beginnt */
-@keyframes vibebro-duo {
-  from { background-position: 0 0; }
-  to   { background-position: 0 -5888px; }
-}
+/* Erzeugt von make-sprites.py, nicht von Hand aendern.
+   Jede Szene hat 216 Bilder a 200x32, 24 pro Sekunde. */
 #custom-vibebro {
-  min-width: 150px;
+  min-width: 200px;
   min-height: 24px;
   margin: 0 4px;
   padding: 0;
@@ -17,9 +9,124 @@
   background-color: #1a1a1a;
   background-image: url("solo.png");
   background-repeat: no-repeat;
-  animation: vibebro-solo 23s steps(184) infinite;
 }
+@keyframes vibebro-solo { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.solo {
+  background-image: url("solo.png");
+  animation: vibebro-solo 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-solo1 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.solo1 {
+  background-image: url("solo1.png");
+  animation: vibebro-solo1 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-solo2 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.solo2 {
+  background-image: url("solo2.png");
+  animation: vibebro-solo2 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-solo3 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.solo3 {
+  background-image: url("solo3.png");
+  animation: vibebro-solo3 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-solo4 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.solo4 {
+  background-image: url("solo4.png");
+  animation: vibebro-solo4 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-solo5 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.solo5 {
+  background-image: url("solo5.png");
+  animation: vibebro-solo5 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-solo6 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.solo6 {
+  background-image: url("solo6.png");
+  animation: vibebro-solo6 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-solo7 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.solo7 {
+  background-image: url("solo7.png");
+  animation: vibebro-solo7 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
 #custom-vibebro.duo {
   background-image: url("duo.png");
-  animation-name: vibebro-duo;
+  animation: vibebro-duo 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo1 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo1 {
+  background-image: url("duo1.png");
+  animation: vibebro-duo1 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo2 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo2 {
+  background-image: url("duo2.png");
+  animation: vibebro-duo2 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo3 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo3 {
+  background-image: url("duo3.png");
+  animation: vibebro-duo3 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo4 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo4 {
+  background-image: url("duo4.png");
+  animation: vibebro-duo4 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo5 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo5 {
+  background-image: url("duo5.png");
+  animation: vibebro-duo5 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo6 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo6 {
+  background-image: url("duo6.png");
+  animation: vibebro-duo6 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo7 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo7 {
+  background-image: url("duo7.png");
+  animation: vibebro-duo7 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo8 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo8 {
+  background-image: url("duo8.png");
+  animation: vibebro-duo8 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo9 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo9 {
+  background-image: url("duo9.png");
+  animation: vibebro-duo9 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo10 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo10 {
+  background-image: url("duo10.png");
+  animation: vibebro-duo10 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-duo11 { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.duo11 {
+  background-image: url("duo11.png");
+  animation: vibebro-duo11 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-arrive { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.arrive {
+  background-image: url("arrive.png");
+  animation: vibebro-arrive 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-leave { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.leave {
+  background-image: url("leave.png");
+  animation: vibebro-leave 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-throw { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.throw {
+  background-image: url("throw.png");
+  animation: vibebro-throw 8.9583s steps(215) 1 forwards;
+}
+@keyframes vibebro-hit { from { background-position: 0 0; } to { background-position: 0 -6880px; } }
+#custom-vibebro.hit {
+  background-image: url("hit.png");
+  animation: vibebro-hit 8.9583s steps(215) 1 forwards;
 }

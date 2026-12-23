@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Selbsttest ohne Netz:  python3 test.py"""
 import json
+import os
+import subprocess
 import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
 
 sys.dont_write_bytecode = True
-from install import patch, unpatch
-from vibe import EXPIRE, bro_there, pack, unpack
+from install import lobby, patch, unpatch
+from vibe import EXPIRE, LENGTH, Stage, app_open, bro_there, last_throw, pack, unpack
 
 A, B, NOW = "a" * 32, "b" * 32, 1_790_000_000
 ME, BRO = "1" * 16, "2" * 16
@@ -20,6 +26,10 @@ assert bro_there(A, ME, wire(good), NOW)
 assert not bro_there(A, BRO, wire(good), NOW)                    # man selbst zaehlt nicht
 assert not bro_there(A, ME, wire(good, pack(A, BRO, NOW + 1, False)), NOW + 1)
 assert not bro_there(A, ME, ["kaputt", "[]", "1", '{"message": 5}', b"\xff"], NOW)
+assert bro_there(A, ME, wire(pack(A, BRO, NOW, 2)), NOW)         # wer wirft, ist da
+assert last_throw(A, ME, wire(pack(A, BRO, NOW, 2), pack(A, BRO, NOW + 1, 1)), NOW + 1) == NOW
+assert last_throw(A, BRO, wire(pack(A, BRO, NOW, 2)), NOW) == 0  # eigener Wurf trifft mich nicht
+assert last_throw(B, ME, wire(pack(A, BRO, NOW, 2)), NOW) == 0
 
 for cfg in ('{\n  "modules-left": [\n    "a"\n  ]\n}', '{"modules-left": []}',
             '[{\n  "modules-left": ["a"]\n}, {\n  "modules-left": ["b"]\n}]'):
@@ -27,6 +37,100 @@ for cfg in ('{\n  "modules-left": [\n    "a"\n  ]\n}', '{"modules-left": []}',
     json.loads(new)
     assert new.count('"custom/vibebro"') == 2 * cfg.count("modules-left")
     assert patch(new) == new and unpatch(new) == cfg
+for cfg, want in (
+    ('{\n  "modules-left": [\n    "a",\n    "hyprland/workspaces"\n  ]\n}', ["a", "hyprland/workspaces", "V"]),
+    ('{\n  "modules-left": [\n    "sway/workspaces",\n    "a"\n  ]\n}', ["sway/workspaces", "V", "a"]),
+    ('{"modules-left": ["x/workspaces#1", "a"]}', ["x/workspaces#1", "V", "a"]),
+    ('{\n  "modules-left": ["a"],\n  "modules-center": ["x/workspaces"]\n}', ["x/workspaces", "V"]),
+):
+    new = patch(cfg)                                             # rechts neben die Workspaces
+    lists = [v for k, v in json.loads(new).items() if k.startswith("modules-")]
+    assert [x.replace("custom/vibebro", "V") for x in lists[-1]] == want
+    assert patch(new) == new and unpatch(new) == cfg
+cfg = '{\n  "modules-left": [\n    // "x/workspaces",\n    "a"\n  ]\n}'
+assert '["custom/vibebro", ' in patch(cfg)                       # auskommentiert zaehlt nicht
 assert unpatch('["a",\n "custom/vibebro"\n]') == '["a"\n]'
 assert patch('// "modules-left": []') == '// "modules-left": []'
+
+stage, played = Stage(), []
+for i in range(200):
+    stage.update(50 <= i < 150, i * LENGTH)
+    played.append(stage.scene)
+assert played[50] == "arrive" and played[150] == "leave"
+assert all(s.startswith("solo") for s in played[:50] + played[151:]) and all(s.startswith("duo") for s in played[51:150])
+assert all(a != b for a, b in zip(played, played[1:]))           # nie zweimal hintereinander
+assert len(set(played)) > 15                                     # und wirklich gemischt
+files = Path(__file__).resolve().parent / "files"
+css = (files / "style.css").read_text()
+for name in {*stage.solos, *stage.duos, "arrive", "leave", "throw", "hit"}:
+    assert f"#custom-vibebro.{name} {{" in css and (files / f"{name}.png").exists()
+
+# Lobby: Besitzer und Gast reden ueber ein nachgebautes ntfy im Speicher
+def meet(owner=lambda g, n: True, guest=lambda n: True, tamper=lambda who, m: m):
+    log, shown, out = {}, {}, {}
+
+    def post(topic, **m):
+        m = tamper(threading.current_thread().name, m)
+        log.setdefault(topic, []).append(json.dumps({"message": json.dumps(m)}))
+
+    def listen(topic):
+        i, end = 0, time.monotonic() + 1
+        while time.monotonic() < end:
+            new = log.get(topic, [])[i:]
+            i += len(new)
+            yield from lobby.messages(new)
+            time.sleep(0.01)
+
+    def ask(who, answer):
+        return lambda *x: (shown.__setitem__(who, x[-1]), answer(*x))[1]
+
+    lobby.post, lobby.listen = post, listen
+    h = threading.Thread(name="host", target=lambda: out.update(host=lobby.host("Raum", A, ask("host", owner))))
+    h.start()
+    while not lobby.rooms(log.get(lobby.LOBBY, [])):
+        time.sleep(0.01)
+    room, = lobby.rooms(log[lobby.LOBBY])
+    out["join"] = lobby.join(room, "Gast", ask("join", guest))
+    h.join()
+    assert not lobby.rooms(log[lobby.LOBBY])                     # danach ist der Raum zu
+    assert A not in json.dumps(log)                              # Code nie im Klartext
+    return out, shown
+
+
+out, shown = meet()
+assert out == {"host": True, "join": A} and shown["host"] == shown["join"]
+assert meet(owner=lambda g, n: False)[0] == {"host": False, "join": None}
+assert meet(guest=lambda n: False)[0]["join"] is None
+fake = lobby.keypair()[1]                                        # Angreifer tauscht Schluessel
+out, shown = meet(tamper=lambda w, m: {**m, "c": lobby.digest("nb", m["a"] if "a" in m else "", fake, "0" * 64), "b": fake}
+                  if m["t"] == "knock" else m)
+assert out == {"host": False, "join": None} and "host" not in shown
+out, shown = meet(tamper=lambda w, m: {**m, "v": "0" * 64} if m["t"] == "na" else m)
+assert shown["host"] != shown["join"] and out["join"] is None    # Zahl verraet Manipulation
+out, _ = meet(tamper=lambda w, m: {**m, "v": "0" * 64} if m["t"] == "code" else m)
+assert out["join"] is None
+evil = [json.dumps({"message": json.dumps({"t": "open", "a": "1" * 512, "n": n})})
+        for n in ("\x1b[2J", "a\nb", "", "x" * 25)]
+assert not lobby.rooms([*evil, '{"message": "[1]"}', '{"message": 5}', "kaputt", b"\xff"])
+for bad in (0, 1, lobby.P - 1, lobby.P):
+    try:
+        lobby.session_key(5, f"{bad:0512x}")
+        assert False
+    except ValueError:
+        pass
+
+with tempfile.TemporaryDirectory() as tmp:
+    lock = os.path.join(tmp, "SingletonLock")
+    assert not app_open(lock)                                    # App nie gestartet
+    wait = [sys.executable, "-c", "print(flush=True); input()"]
+    for args, want in ((wait + ["/usr/lib/claude-desktop/app.asar"], True), (wait, False)):
+        app = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        app.stdout.readline()                                    # erst pruefen, wenn er laeuft
+        os.symlink(f"mein-pc-{app.pid}", lock)
+        assert app_open(lock) == want                            # fremde PID zaehlt nicht
+        app.communicate(b"\n")
+        assert not app_open(lock)                                # Link nach Absturz uebrig
+        os.unlink(lock)
+    os.symlink("kaputt", lock)
+    assert not app_open(lock)
 print("ok")
