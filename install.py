@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ClaudeVibeBro einrichten:  ./install.py      entfernen:  ./install.py --uninstall
-Bro ohne Code reinlassen:  ./install.py --open"""
+Bro ohne Code reinlassen:  ./install.py --open      Discord-Profil:  ./install.py --discord"""
 import os
 import re
 import shlex
@@ -13,7 +13,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "files"))
 sys.dont_write_bytecode = True
 import lobby
-from vibe import CODE, ROOM
+from discord import APP_ID
+from vibe import CODE, DISCORD, ROOM
 
 SRC = Path(__file__).resolve().parent / "files"
 WAYBAR = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "waybar"
@@ -110,12 +111,40 @@ def ask_room():
     return code
 
 
+def ask_discord():
+    print("""Discord-Profil einrichten (einmalig):
+  1. https://discord.com/developers/applications oeffnen und "New Application" druecken.
+  2. Einen Namen vergeben. Er steht spaeter im Profil hinter "Spielt ...".
+  3. Unter "General Information" die Application ID kopieren.
+Die ID ist nicht geheim. Dein Token oder Client Secret gehoert hier nicht rein.
+Deine Discord-Freunde sehen dann, wann du mit Claude arbeitest.""")
+    app_id = input("Application ID (nur Enter = ausschalten): ").strip()
+    if not app_id:
+        DISCORD.unlink(missing_ok=True)
+        print("Discord-Anzeige ist aus.")
+    elif APP_ID.fullmatch(app_id):
+        DISCORD.parent.mkdir(parents=True, exist_ok=True)
+        DISCORD.write_text(app_id + "\n")
+        print("Discord-Anzeige ist an. Discord muss als App laufen, im Browser geht es nicht.")
+    else:
+        sys.exit("Das ist keine Application ID, die hat 17 bis 20 Ziffern.")
+
+
+def reload_waybar():
+    subprocess.run(["pkill", "-USR2", "-u", str(os.getuid()), "-x", "waybar"])
+
+
 def main():
     if "--open" in sys.argv:
         code = ROOM.read_text().strip() if ROOM.exists() else ""
         if not CODE.fullmatch(code):
             sys.exit("Du hast noch keinen Raum. Erst ./install.py starten.")
         return lobby.open_room(code)
+    if "--discord" in sys.argv:
+        if not (DEST / "discord.py").exists():
+            sys.exit("Erst einmal ./install.py starten.")
+        ask_discord()
+        return reload_waybar()
     configs = [p for p in [WAYBAR / "config", *sorted(WAYBAR.glob("config*.jsonc"))] if p.is_file()]
     style = WAYBAR / "style.css"
     if "--uninstall" in sys.argv:
@@ -127,6 +156,7 @@ def main():
         for name in COMMANDS:
             shutil.rmtree(SKILLS / name, ignore_errors=True)
         ROOM.unlink(missing_ok=True)
+        DISCORD.unlink(missing_ok=True)
         print("ClaudeVibeBro ist entfernt.")
     else:
         if not configs or not style.exists():
@@ -146,8 +176,8 @@ def main():
                       f"Modul-Liste eintragen und das hier dazu:\n  {MODULE}")
         if IMPORT not in style.read_text():
             save(style, IMPORT + style.read_text())
-        print(f"\nFertig! Dein Raum-Code, nur privat an deinen Bro schicken:\n\n  {code}\n\nOder ohne Code: ./install.py --open\n")
-    subprocess.run(["pkill", "-USR2", "-u", str(os.getuid()), "-x", "waybar"])
+        print(f"\nFertig! Dein Raum-Code, nur privat an deinen Bro schicken:\n\n  {code}\n\nOder ohne Code: ./install.py --open\nIm Discord-Profil anzeigen: ./install.py --discord\n")
+    reload_waybar()
 
 
 if __name__ == "__main__":

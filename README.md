@@ -36,6 +36,14 @@ Sag in Claude Code einfach „wirf meinen Bro ab“ (oder seinen Namen) oder „
 Bei dir geht es sofort los, dein Bro sieht es in bis zu 30 Sekunden. Er muss dafür gerade da sein.
 Der Installer legt dafür zwei kleine Skills in `~/.claude/skills` an.
 
+## Im Discord-Profil
+
+![Lagerfeuer zu zweit](discord/duo.gif)
+
+`./install.py --discord` zeigt in deinem Discord-Profil, was dein Clawd gerade treibt, mit animiertem Bild.
+Dafür legst du einmal eine kostenlose Anwendung im Discord Developer Portal an, der Installer erklärt es.
+Discord muss als App laufen. Ausschalten: nochmal starten und nur Enter drücken.
+
 ## Was gesendet wird
 
 Nur während du mit Claude Code arbeitest oder die Claude Desktop App offen ist, geht alle 5 Minuten eine Nachricht an [ntfy.sh](https://ntfy.sh):
@@ -50,6 +58,9 @@ eine anonyme ID, die Uhrzeit und „an“ oder „aus“. Am Ende kommt einmal �
 - **Lobby ist öffentlich:** Mit `--open` kann jeder bis zu 10 Minuten lang den Raumnamen sehen und anklopfen.
   Auch der Name, den man beim Anklopfen angibt, ist nicht geheim. Ohne dein Ja kommt niemand rein.
 
+- **Discord nur auf Wunsch:** Dann sehen andere in deinem Profil, dass du mit Claude arbeitest, seit wann,
+  und ob dein Bro da ist, aber nicht wer er ist.
+
 ntfy.sh sieht aber deine IP-Adresse und wann du aktiv bist. Wer den Raum-Code hat, sieht das „wann“ auch.
 
 ## Gut zu wissen
@@ -61,6 +72,6 @@ ntfy.sh sieht aber deine IP-Adresse und wann du aktiv bist. Wer den Raum-Code ha
   Ein Schneeball trifft dann alle anderen im Raum.
 - Beide PCs brauchen eine halbwegs richtige Uhrzeit.
 
-Test: `python3 test.py`. Bilder neu zeichnen: `python3 make-sprites.py` (braucht Pillow).
+Test: `python3 test.py`. Bilder neu zeichnen: `python3 make-sprites.py` und `python3 make-gifs.py` (braucht Pillow).
 
 Inoffizielles Fanprojekt, nicht von Anthropic.

@@ -2,6 +2,8 @@
 """Selbsttest ohne Netz:  python3 test.py"""
 import json
 import os
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -11,6 +13,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from install import COMMANDS, lobby, patch, unpatch
+import discord  # erst nach install, das setzt den Pfad
 from vibe import CALLS, EXPIRE, LENGTH, Stage, app_open, bro_there, last_call, pack, unpack
 
 A, B, NOW = "a" * 32, "b" * 32, 1_790_000_000
@@ -123,6 +126,46 @@ for bad in (0, 1, lobby.P - 1, lobby.P):
         assert False
     except ValueError:
         pass
+
+# Discord: nachgebauter Socket, der alles mitschreibt
+with tempfile.TemporaryDirectory() as tmp:
+    dc, got = discord.Discord("1" * 18, tmp), []
+    dc.update(True, "solo3")                                     # Discord aus: kein Absturz
+    assert dc.shown is None and dc.retry > 0
+    dc.retry = 0
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(os.path.join(tmp, "discord-ipc-0"))
+    server.listen(1)
+
+    def fake_discord():
+        con = server.accept()[0]
+        while head := con.recv(8):
+            op, size = struct.unpack("<II", head)
+            got.append((op, json.loads(con.recv(size))))
+            con.sendall(struct.pack("<II", 3, 2) + b"{}")        # erst ein Ping
+            assert con.recv(10) == struct.pack("<II", 4, 2) + b"{}"
+            con.sendall(struct.pack("<II", 1, 2) + b"{}")
+
+    t = threading.Thread(target=fake_discord)
+    t.start()
+    dc.update(True, "solo3")
+    dc.update(True, "solo5")                                     # gleiche Stimmung, keine Nachricht
+    assert [op for op, _ in got] == [0, 1] and got[0][1]["client_id"] == "1" * 18
+    act = got[1][1]["args"]["activity"]
+    assert act["assets"]["large_image"].endswith("/solo.gif") and "Bro" not in json.dumps(act).replace("VibeBro", "")
+    dc.update(True, "throw")
+    dc.update(True, "duo2")                                      # Wurf bleibt eine Weile stehen
+    assert dc.shown == "throw" and len(got) == 3
+    dc.hold = 0
+    dc.update(True, "duo2")
+    assert dc.shown == "duo"
+    dc.update(False, "solo")
+    assert got[-1][1]["args"]["activity"] is None                # weg, wenn du nicht vibest
+    dc.close()
+    t.join()
+    server.close()
+for mood in discord.TEXTS:
+    assert (Path(__file__).resolve().parent / f"discord/{mood}.gif").exists()
 
 with tempfile.TemporaryDirectory() as tmp:
     lock = os.path.join(tmp, "SingletonLock")
